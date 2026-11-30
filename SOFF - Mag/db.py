@@ -229,7 +229,11 @@ def file_sort_key(file_path):
 
 def file_date_check(table_name, csv_file_path):
     #Used to check the file name in db against csv file being uploaded, to prevent duplicates
-    file_suffix = get_file_suffix(csv_file_path)
+    if table_name == "parts_history":
+        file_suffix = get_file_suffix_parts(csv_file_path)
+    else:
+        file_suffix = get_file_suffix(csv_file_path)
+    
     cursor = conn.execute (
     f"""
     SELECT COUNT(*) FROM {table_name}

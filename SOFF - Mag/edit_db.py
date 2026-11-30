@@ -149,12 +149,11 @@ conn = sqlite3.connect("vehicle_history.db")
 #""").fetchall())
 #conn.close
 
-#cur = conn.execute (
-#    "UPDATE parts_history SET file_name = ? where file_name IS NULL",
-#    ("0",),
-#)
-#conn.commit()
-#print("Rows updated:", cur.rowcount)
-#conn.close()
-
+cur = conn.execute (
+    "UPDATE parts_history SET file_name = ? where file_name = ?",
+    ("0","30 1555 parts"),
+)
+conn.commit()
+print("Rows updated:", cur.rowcount)
+conn.close()
 

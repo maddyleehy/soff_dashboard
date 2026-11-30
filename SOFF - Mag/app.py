@@ -139,7 +139,6 @@ bucket_file_ts = pd.read_sql(
     )
 
 latest_file = bucket_file_ts["latest_file_name"].iloc[0]
-
 st.write(f"Bucket File Timestamp: {latest_file}")
 
 
@@ -150,9 +149,7 @@ parts_file_ts = pd.read_sql(
         """,
         conn,
     )
-
 latest_file = parts_file_ts["latest_file_name"].iloc[0]
-
 st.write(f"Parts File Timestamp: {latest_file}")
 
 if bucket_summary.empty:
@@ -256,6 +253,17 @@ changed_body_list = list(changes_qty.groups.keys())
 new_qty = changes[changes["change"].isin(["New"])].groupby("body_no")
 
 st.subheader(f"Body Numbers with Status Changes ({len(summary)})")
+
+defect_file_ts = pd.read_sql(
+        """
+        SELECT MAX(file_name) as latest_file_name 
+        FROM defect_history
+        """,
+        conn,
+    )
+latest_file = defect_file_ts["latest_file_name"].iloc[0]
+st.write(f"Defect File Timestamp: {latest_file}")
+
 st.write(f"**Body Number with changes:** {len(summary[summary["fresh car"]=="No"])}")
 st.write(f"**Body Number with new defects:** {len(summary[summary["fresh car"]=="Yes"])}")
 

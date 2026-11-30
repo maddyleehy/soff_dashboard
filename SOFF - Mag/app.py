@@ -4,6 +4,7 @@ import pandas as pd
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from db import (
+    file_date_check,
     get_db_connection,
     load_bucket_csv_to_db, 
     load_defect_csv_to_db, 
@@ -71,17 +72,25 @@ conn = get_conn()
 # Bucket status
 st.subheader("Bucket Status Upload")
 bucket_file = st.file_uploader("Upload Bucket CSV", type=["csv"], key="bucket")
-load_once(bucket_file, "bucket", load_bucket_csv_to_db, "Bucket")
+if bucket_file is not None:
+    if file_date_check("bucket_history",bucket_file.name): #checks to see if file_name from latest file already exists within db
+        load_once(bucket_file, "bucket", load_bucket_csv_to_db, "Bucket")
+
 
 # Defect status
 st.subheader("Defect Status Upload")
 defect_file = st.file_uploader("Upload Defect CSV", type=["csv"], key="defect")
-load_once(defect_file, "defect", load_defect_csv_to_db, "Defect")
+if defect_file is not None:
+    if file_date_check("defect_history",defect_file.name): #checks to see if file_name from latest file already exists within db
+        load_once(defect_file, "defect", load_defect_csv_to_db, "Defect")
 
 #Parts status
 st.subheader("Parts ETA Upload")
 parts_file = st.file_uploader("Upload Parts CSV", type=["csv"], key="parts")
-load_once(parts_file, "parts", load_parts_csv_to_db, "Parts")
+if parts_file is not None:
+    if file_date_check("parts_history",parts_file.name): #checks to see if file_name from latest file already exists within db
+        load_once(parts_file, "parts", load_parts_csv_to_db, "Parts")
+
 
 #TE1_Master
 st.subheader("TE1 Master Upload")
@@ -119,6 +128,29 @@ st.dataframe(all_vehicle_summary)
 
 bucket_summary = get_bucket_summary(latest_bucket_df)
 st.subheader(f"Vehicle Buckets ({len(latest_bucket_df)})") # Selected Bucket and display list of vehicles under it
+#st.subheader()
+
+bucket_file_ts = pd.read_sql(
+        """
+        SELECT MAX(file_name) as latest_file_name 
+        FROM bucket_history
+        """,
+        conn,
+    )
+
+latest_file = bucket_file_ts["latest_file_name"].iloc[0]
+st.write(f"Bucket File Timestamp: {latest_file}")
+
+
+parts_file_ts = pd.read_sql(
+        """
+        SELECT MAX(file_name) as latest_file_name 
+        FROM parts_history
+        """,
+        conn,
+    )
+latest_file = parts_file_ts["latest_file_name"].iloc[0]
+st.write(f"Parts File Timestamp: {latest_file}")
 
 if bucket_summary.empty:
     st.warning("No bucket data available.")
@@ -221,6 +253,17 @@ changed_body_list = list(changes_qty.groups.keys())
 new_qty = changes[changes["change"].isin(["New"])].groupby("body_no")
 
 st.subheader(f"Body Numbers with Status Changes ({len(summary)})")
+
+defect_file_ts = pd.read_sql(
+        """
+        SELECT MAX(file_name) as latest_file_name 
+        FROM defect_history
+        """,
+        conn,
+    )
+latest_file = defect_file_ts["latest_file_name"].iloc[0]
+st.write(f"Defect File Timestamp: {latest_file}")
+
 st.write(f"**Body Number with changes:** {len(summary[summary["fresh car"]=="No"])}")
 st.write(f"**Body Number with new defects:** {len(summary[summary["fresh car"]=="Yes"])}")
 
@@ -321,6 +364,7 @@ search_body = st.text_input(
     "Enter Body No",
     placeholder="e.g. ABC123"
 )
+actual_body_no = None
 
 if search_body:
     search_text = "".join(search_body.split())

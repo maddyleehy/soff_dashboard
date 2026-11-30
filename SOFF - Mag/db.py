@@ -1,16 +1,22 @@
 import pandas as pd
 import sqlite3
+import streamlit as st
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from utils import to_db_datetime, sort_by_te1, get_defect_status, get_status_changes
 from pathlib import Path
+
+DB_PATH = Path(__file__).parent / "vehicle_history.db"
 
 # =====================================
 # INITIALIZE DATABASE TABLE
 # =====================================
+def sg_now():
+    return datetime.now(ZoneInfo("Asia/Singapore"))
 
 def get_db_connection():
     return sqlite3.connect(
-        "vehicle_history.db",
+        DB_PATH,
         check_same_thread=False
     )
 
@@ -197,17 +203,51 @@ def normalize_datetime(value):
         return datetime.strptime(s, "%Y%m%d").strftime("%Y-%m-%d")
     return None                           # unknown format: store NULL and inspect
 
-
-
 # =====================================
 # EXTRACT FILE DT FROM TWX DOWNLOAD
 # =====================================
 def get_file_suffix(file_path, length = 13):
     """Return the last 'length' characters of the file name, excluding .csv.
-    Accepts a pthe string, a Pth, or a streamlit uploaded file. """
+    Accepts a the string, a Path, or a streamlit uploaded file. """
     name = getattr(file_path, "name", file_path) # UploadedFile/Path -> .name, str stays as-is
     return Path(name).stem[-length:]
 
+def get_file_suffix_parts(file_path, length = 11):
+    """Return the first 'length' characters of the file name, excluding .csv.
+    Accepts a the string, a Path, or a streamlit uploaded file. """
+    name = getattr(file_path, "name", file_path) # UploadedFile/Path -> .name, str stays as-is
+    return Path(name).stem[:length:]
+
+def file_sort_key(file_path):
+    """Sortable datetime from the 'YYMMDD_HHMMSS' suffix
+    Names without a valid timestamp (e.g. legacy_load) sort as oldest."""
+    suffix = get_file_suffix(file_path)
+    try: 
+        return datetime.strptime(suffix, "%y%m%d_%H%M%S")
+    except ValueError:
+        return datetime.min
+
+def file_date_check(table_name, csv_file_path):
+    #Used to check the file name in db against csv file being uploaded, to prevent duplicates
+    if table_name == "parts_history":
+        file_suffix = get_file_suffix_parts(csv_file_path)
+    else:
+        file_suffix = get_file_suffix(csv_file_path)
+    
+    cursor = conn.execute (
+    f"""
+    SELECT COUNT(*) FROM {table_name}
+    WHERE file_name = ?
+
+    """, (file_suffix,)
+    )
+    count = cursor.fetchone()[0] #fetches the first result from sql query (i.e fetches the count of file_name)
+    if count == 0:
+        return True
+    else:
+        st.warning("This .csv file already exists in the database")
+        return False 
+    
 # =====================================
 # LOAD AND APPEND CSV DATA (Bucket)
 # =====================================
@@ -223,7 +263,7 @@ def load_bucket_csv_to_db(csv_file_path):
     
     # Bucket logic
      #new column named bucket = obtain loc_cd from get_bucket function
-    df["last_updated"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S") #new column name last_updated = current time 
+    df["last_updated"] = sg_now().strftime("%Y-%m-%d %H:%M:%S") #new column name last_updated = current time 
     
     # Rename columns to match database
     df.rename(columns={"BODY_NO": "body_no", "BUCKET": "bucket", "SUB_BUCKET": "sub_bucket", "STATUS": "status"}, inplace=True)
@@ -234,7 +274,8 @@ def load_bucket_csv_to_db(csv_file_path):
     code_dict = dict(zip(master_df["Code"].astype(str), master_df["English"]))
     df["sub_bucket_nm"] = df["sub_bucket"].map(code_dict)
     df["status_nm"] = df["status"].map(code_dict)
-    df["last_updated"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    df["last_updated"] = sg_now().strftime("%Y-%m-%d %H:%M:%S")
+    df["file_name"] = get_file_suffix(csv_file_path)
     
     df = sort_by_te1(df, conn)
     df.to_sql(
@@ -318,7 +359,7 @@ def load_defect_csv_to_db(csv_file_path):
     df["dtl_part_nm"] = df["dtl_part_cd"].map(code_dict)
     df["stn_grp_nm"] = df["stn_grp_cd"].map(code_dict)
     df["stn_nm"] = df["stn_cd"].map(code_dict)
-    df["last_updated"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    df["last_updated"] = sg_now().strftime("%Y-%m-%d %H:%M:%S")
     df["defect_status"] = df.apply(get_defect_status, axis=1)
     #df["prev_defect_status"] = df.apply(get_status_changes, axis=1)
     df["file_name"] = get_file_suffix(csv_file_path)
@@ -368,7 +409,8 @@ def load_parts_csv_to_db(csv_file_path):
     df["eta"] = pd.to_datetime(
         df["eta"], errors="coerce"
         ).dt.strftime("%Y-%m-%d")
-    df["last_updated"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    df["last_updated"] = sg_now().strftime("%Y-%m-%d %H:%M:%S")
+    df["file_name"] = get_file_suffix_parts(csv_file_path)
     df.columns = [col.lower() for col in df.columns]
     
     df = sort_by_te1(df, conn)

@@ -2,15 +2,21 @@ import streamlit as st
 import sqlite3
 import pandas as pd
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from db import (
+    file_date_check,
+    get_db_connection,
     load_bucket_csv_to_db, 
     load_defect_csv_to_db, 
     load_parts_csv_to_db, 
     load_dashboard_summary_to_db, 
     init_db,load_te1_master_to_db)
 from utils import (get_latest_bucket, get_bucket_summary, get_defect_summary, get_vehicle_status, 
-                   build_vehicle_summary, previous_status, get_previous_status, get_status_changes, get_part_summary)
+                   build_vehicle_summary, previous_status, get_previous_status, get_status_changes, get_part_summary, repair_history_cars)
 
+
+def sg_now():
+    return datetime.now(ZoneInfo("Asia/Singapore"))
 
 #Load once helper function
 
@@ -42,16 +48,11 @@ st.set_page_config(
 )
 
 st.title("Unsigned-Off Vehicle Dashboard")
+
 @st.cache_resource
-
-
-def get_db_connection():
-    return sqlite3.connect(
-        "vehicle_history.db",
-        check_same_thread=False
-    )
-
-conn = get_db_connection()
+def get_conn():
+    return get_db_connection()
+conn = get_conn()
 #st.write(
 #    pd.read_sql(
 #        """
@@ -71,17 +72,25 @@ conn = get_db_connection()
 # Bucket status
 st.subheader("Bucket Status Upload")
 bucket_file = st.file_uploader("Upload Bucket CSV", type=["csv"], key="bucket")
-load_once(bucket_file, "bucket", load_bucket_csv_to_db, "Bucket")
+if bucket_file is not None:
+    if file_date_check("bucket_history",bucket_file.name): #checks to see if file_name from latest file already exists within db
+        load_once(bucket_file, "bucket", load_bucket_csv_to_db, "Bucket")
+
 
 # Defect status
 st.subheader("Defect Status Upload")
 defect_file = st.file_uploader("Upload Defect CSV", type=["csv"], key="defect")
-load_once(defect_file, "defect", load_defect_csv_to_db, "Defect")
+if defect_file is not None:
+    if file_date_check("defect_history",defect_file.name): #checks to see if file_name from latest file already exists within db
+        load_once(defect_file, "defect", load_defect_csv_to_db, "Defect")
 
 #Parts status
 st.subheader("Parts ETA Upload")
 parts_file = st.file_uploader("Upload Parts CSV", type=["csv"], key="parts")
-load_once(parts_file, "parts", load_parts_csv_to_db, "Parts")
+if parts_file is not None:
+    if file_date_check("parts_history",parts_file.name): #checks to see if file_name from latest file already exists within db
+        load_once(parts_file, "parts", load_parts_csv_to_db, "Parts")
+
 
 #TE1_Master
 st.subheader("TE1 Master Upload")
@@ -115,10 +124,33 @@ st.dataframe(all_vehicle_summary)
 # Vehicle Buckets UI
 # ===========================================
 
-st.header("Vehicle Buckets")
+#st.header("Vehicle Buckets")
 
 bucket_summary = get_bucket_summary(latest_bucket_df)
-st.subheader("Vehicle Buckets") # Selected Bucket and display list of vehicles under it
+st.subheader(f"Vehicle Buckets ({len(latest_bucket_df)})") # Selected Bucket and display list of vehicles under it
+#st.subheader()
+
+bucket_file_ts = pd.read_sql(
+        """
+        SELECT MAX(file_name) as latest_file_name 
+        FROM bucket_history
+        """,
+        conn,
+    )
+
+latest_file = bucket_file_ts["latest_file_name"].iloc[0]
+st.write(f"Bucket File Timestamp: {latest_file}")
+
+
+parts_file_ts = pd.read_sql(
+        """
+        SELECT MAX(file_name) as latest_file_name 
+        FROM parts_history
+        """,
+        conn,
+    )
+latest_file = parts_file_ts["latest_file_name"].iloc[0]
+st.write(f"Parts File Timestamp: {latest_file}")
 
 if bucket_summary.empty:
     st.warning("No bucket data available.")
@@ -189,7 +221,7 @@ st.dataframe(
 
 if st.button("Load Database Snapshot", type="primary"):
     dashboard_summary = all_vehicle_summary.copy()
-    dashboard_summary["snapshot_dt"] = datetime.now()
+    dashboard_summary["snapshot_dt"] = sg_now()
     load_dashboard_summary_to_db(dashboard_summary)
     st.success(
         f"Loaded {len(dashboard_summary)} rows"
@@ -214,13 +246,26 @@ summary = (
     .reset_index()
     .sort_values("change_count", ascending = False)
 )
-
-changes_qty = changes[changes["change"].isin(["Changed"])].groupby(["body_no"])
-new_qty = changes[changes["change"].isin(["New"])].groupby(["body_no"])
+cars_with_repair_history = repair_history_cars(conn, summary["body_no"].tolist())
+summary["fresh car"] = summary["body_no"].apply(lambda x: "Yes" if x not in cars_with_repair_history else "No")
+changes_qty = changes[changes["change"].isin(["Changed"])].groupby("body_no")
+changed_body_list = list(changes_qty.groups.keys())
+new_qty = changes[changes["change"].isin(["New"])].groupby("body_no")
 
 st.subheader(f"Body Numbers with Status Changes ({len(summary)})")
-st.write(f"**Body Number with changes:** {len(changes_qty)}")
-st.write(f"**Body Number with new defects:** {len(new_qty)}")
+
+defect_file_ts = pd.read_sql(
+        """
+        SELECT MAX(file_name) as latest_file_name 
+        FROM defect_history
+        """,
+        conn,
+    )
+latest_file = defect_file_ts["latest_file_name"].iloc[0]
+st.write(f"Defect File Timestamp: {latest_file}")
+
+st.write(f"**Body Number with changes:** {len(summary[summary["fresh car"]=="No"])}")
+st.write(f"**Body Number with new defects:** {len(summary[summary["fresh car"]=="Yes"])}")
 
 
 if summary.empty: #summary -> change_summary
@@ -319,6 +364,7 @@ search_body = st.text_input(
     "Enter Body No",
     placeholder="e.g. ABC123"
 )
+actual_body_no = None
 
 if search_body:
     search_text = "".join(search_body.split())
@@ -332,6 +378,7 @@ if search_body:
 
     search_result = search_result.drop(columns=["sub_bucket", "status"])
 
+    actual_body_no = None
     if not search_result.empty:
         actual_body_no = search_result.iloc[0]["body_no"]
     #st.dataframe(
@@ -504,7 +551,7 @@ if st.button("Save Repair Status"):
     if save_df.empty:
         st.warning("No changes with a real value to save.")
     else:
-        save_df["last_updated"] = datetime.now()
+        save_df["last_updated"] = sg_now()
         save_df.to_sql(
             "repair_status",
             conn,

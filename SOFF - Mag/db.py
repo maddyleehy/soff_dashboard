@@ -1,5 +1,6 @@
 import pandas as pd
 import sqlite3
+import streamlit as st
 from datetime import datetime
 from utils import to_db_datetime, sort_by_te1, get_defect_status, get_status_changes
 from pathlib import Path
@@ -247,6 +248,23 @@ def load_bucket_csv_to_db(csv_file_path):
     
     return len(df)
 
+def file_date_check(table_name, csv_file_path):
+    #Used to check the file name in db against csv file being uploaded, to prevent duplicates
+    file_suffix = get_file_suffix(csv_file_path)
+    cursor = conn.execute (
+    f"""
+    SELECT COUNT(*) FROM {table_name}
+    WHERE file_name = ?
+
+    """, (file_suffix,)
+    )
+    count = cursor.fetchone()[0] #fetches the first result from sql query (i.e fetches the count of file_name)
+    if count == 0:
+        return True
+    else:
+        st.warning("This .csv file already exists in the database")
+        return False 
+    
 # =====================================
 # LOAD AND APPEND CSV DATA (Defect)
 # =====================================

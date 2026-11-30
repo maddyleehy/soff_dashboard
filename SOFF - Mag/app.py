@@ -3,6 +3,7 @@ import sqlite3
 import pandas as pd
 from datetime import datetime
 from db import (
+    file_date_check,
     load_bucket_csv_to_db, 
     load_defect_csv_to_db, 
     load_parts_csv_to_db, 
@@ -71,17 +72,23 @@ conn = get_db_connection()
 # Bucket status
 st.subheader("Bucket Status Upload")
 bucket_file = st.file_uploader("Upload Bucket CSV", type=["csv"], key="bucket")
-load_once(bucket_file, "bucket", load_bucket_csv_to_db, "Bucket")
+if bucket_file is not None:
+    if file_date_check("bucket_history",bucket_file.name): #checks to see if file_name from latest file already exists within db
+        load_once(bucket_file, "bucket", load_bucket_csv_to_db, "Bucket")
 
 # Defect status
 st.subheader("Defect Status Upload")
 defect_file = st.file_uploader("Upload Defect CSV", type=["csv"], key="defect")
-load_once(defect_file, "defect", load_defect_csv_to_db, "Defect")
+if defect_file is not None:
+    if file_date_check("defect_history",defect_file.name): #checks to see if file_name from latest file already exists within db
+        load_once(defect_file, "defect", load_defect_csv_to_db, "Defect")
 
 #Parts status
 st.subheader("Parts ETA Upload")
 parts_file = st.file_uploader("Upload Parts CSV", type=["csv"], key="parts")
-load_once(parts_file, "parts", load_parts_csv_to_db, "Parts")
+if parts_file is not None:
+    if file_date_check("parts_history",parts_file.name): #checks to see if file_name from latest file already exists within db
+        load_once(parts_file, "parts", load_parts_csv_to_db, "Parts")
 
 #TE1_Master
 st.subheader("TE1 Master Upload")

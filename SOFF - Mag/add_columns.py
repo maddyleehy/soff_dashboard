@@ -42,17 +42,17 @@ import sqlite3
 # BACKFILL
 # =====================================
 
-import sqlite3
-#Backfill columns
-conn = sqlite3.connect("vehicle_history.db")
-conn.execute("""
-UPDATE bucket_history
-SET file_name = '2025'
-WHERE file_name IS NULL
-""")
-conn.commit()
-conn.close()
-print("Backfill completed")
+# import sqlite3
+# #Backfill columns
+# conn = sqlite3.connect("vehicle_history.db")
+# conn.execute("""
+# UPDATE bucket_history
+# SET file_name = '2025'
+# WHERE file_name IS NULL
+# """)
+# conn.commit()
+# conn.close()
+# print("Backfill completed")
 
 
 # conn = sqlite3.connect("vehicle_history.db")

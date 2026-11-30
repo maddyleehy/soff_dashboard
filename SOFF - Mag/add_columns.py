@@ -3,26 +3,28 @@
 # ADDING NEW COLUMNS
 # =====================================
 
-from os import name
-import pandas as pd
-import numpy as np
-import re
+#from os import name
+#import pandas as pd
+#import numpy as np
+#import sqlite3
+#
+#conn = sqlite3.connect("vehicle_history.db")
 
 #new_columns = {
-#    "prod_part_status":"TEXT",
+#    "file_name":"TEXT",
 #    "prod_pending_count":"INTEGER",
 #    "prod_supplied_count":"INTEGER",
 #    "repair_part_status":"TEXT",
 #    "repair_pending_count":"INTEGER",
 #    "repair_supplied_count":"INTEGER",
-#}
-#existing = {row[1] for row in conn.execute("PRAGMA table_info(dahsboard_summary)")}
+}
+#existing = {row[1] for row in conn.execute("PRAGMA table_info(parts_history)")}
 #
 #for name, col_type in new_columns.items():
 #    if name in existing:
 #        print(f"skipped {name} (already exist)")
 #        continue
-#    conn.execute(f"ALTER TABLE dashboard_summary ADD COLUMN {name} {col_type}")
+#    conn.execute(f"ALTER TABLE parts_history ADD COLUMN {name} {col_type}")
 #    print (f"added {name}")
 #
 #conn.commit()
@@ -45,24 +47,19 @@ import re
 # =====================================
 
 
-# import sqlite3
-# import pandas as pd
-
-# conn = sqlite3.connect("vehicle_history.db")
-
-# #master_df = pd.read_csv("data/employee_master_list.csv", dtype=str)
-# #master_df.columns = master_df.columns.str.strip()
-# #code_dict = dict(zip(master_df["User/Employee ID"], master_df["First Name"]))
-
-# rows = conn.execute("SELECT id, inspector_id, repairer_id, confirmer_id FROM defect_history").fetchall()
-
-# conn.executemany(
-#     "UPDATE defect_history SET file_name = ? WHERE id = ?",
-#     [(code_dict.get(insp), code_dict.get(rep), code_dict.get(conf), row_id) for row_id, insp, rep, conf in rows],
-# )
-
-# conn.commit()
-# conn.close()
+ #import sqlite3
+ #import pandas as pd
+ #conn = sqlite3.connect("vehicle_history.db")
+ ##master_df = pd.read_csv("data/employee_master_list.csv", dtype=str)
+ ##master_df.columns = master_df.columns.str.strip()
+ ##code_dict = dict(zip(master_df["User/Employee ID"], master_df["First Name"]))
+ #rows = conn.execute("SELECT id, inspector_id, repairer_id, confirmer_id FROM defect_history").fetchall()
+ #conn.executemany(
+ #    "UPDATE defect_history SET file_name = ? WHERE id = ?",
+ #    [(code_dict.get(insp), code_dict.get(rep), code_dict.get(conf), row_id) for row_id, insp, rep, conf in rows],
+ #)
+ #conn.commit()
+ #conn.close()
 
 # =====================================
 # initial script given
@@ -158,60 +155,61 @@ import re
 # =====================================
 
 
-def get_status_changes(conn):
-    """Compare each defect's status between the latest load and the previous load."""
-    df = pd.read_sql(
-        """
-        WITH load_times AS (
-        SELECT DISTINCT last_updated 
-        FROM defect_history
-        ORDER BY last_updated DESC
-        LIMIT 2
-    )
-    SELECT * 
-    FROM defect_history
-    WHERE last_updated IN (SELECT last_updated from load_times)
-    """,
-    conn,
-    )
-    if df.empty:
-        return df
-
-    latest_ts = df["last_updated"].max()
-    prev_ts = df.loc[df["last_updated"]< latest_ts, "last_updated"].max()
-
-    # One row per unique_id in each load (keep the last if duplicates exist)
-    current = (
-        df[df["last_updated"] == latest_ts]
-        .drop_duplicates("unique_id", keep = "last")
-        [["last_updated",          
-          "body_no", 
-          "fault_input_date",
-          "stn_grp_nm", 
-          "inspec_part_nm", 
-          "defect_status",
-          "unique_id"
-          ]]
-        .copy()
-    )
-
-    if pd.isna(prev_ts):
-        current["prev_status"]= None
-    else:
-        previous = (
-            df[df["last_updated"] == prev_ts]
-            .drop_duplicates("unique_id", keep = "last")[["unique_id", "defect_status"]]
-            .rename(columns = {"defect_status":"prev_defect_status"})
-            
-        )
-        current = current.merge(previous, on="unique_id", how="left")
-
-    current ["change"] = current.apply(
-        lambda r:"New" if pd.isna(r["prev_defect_status"])
-        else ("Unchanged" if r["prev_defect_status"] == r["defect_status"] else "Changed"),
-        axis = 1
-    )
-
-    current = current.rename(columns = {"defect_status" : "current_defect_status"})
-   
-    return current
+#def get_status_changes(conn):
+#    """Compare each defect's status between the latest load and the previous load."""
+#    df = pd.read_sql(
+#        """
+#        WITH load_times AS (
+#        SELECT DISTINCT last_updated 
+#        FROM defect_history
+#        ORDER BY last_updated DESC
+#        LIMIT 2
+#    )
+#    SELECT * 
+#    FROM defect_history
+#    WHERE last_updated IN (SELECT last_updated from load_times)
+#    """,
+#    conn,
+#    )
+#    if df.empty:
+#        return df
+#
+#    latest_ts = df["last_updated"].max()
+#    prev_ts = df.loc[df["last_updated"]< latest_ts, "last_updated"].max()
+#
+#    # One row per unique_id in each load (keep the last if duplicates exist)
+#    current = (
+#        df[df["last_updated"] == latest_ts]
+#        .drop_duplicates("unique_id", keep = "last")
+#        [["last_updated",          
+#          "body_no", 
+#          "fault_input_date",
+#          "stn_grp_nm", 
+#          "inspec_part_nm", 
+#          "defect_status",
+#          "unique_id"
+#          ]]
+#        .copy()
+#    )
+#
+#    if pd.isna(prev_ts):
+#        current["prev_status"]= None
+#    else:
+#        previous = (
+#            df[df["last_updated"] == prev_ts]
+#            .drop_duplicates("unique_id", keep = "last")[["unique_id", "defect_status"]]
+#            .rename(columns = {"defect_status":"prev_defect_status"})
+#            
+#        )
+#        current = current.merge(previous, on="unique_id", how="left")
+#
+#    current ["change"] = current.apply(
+#        lambda r:"New" if pd.isna(r["prev_defect_status"])
+#        else ("Unchanged" if r["prev_defect_status"] == r["defect_status"] else "Changed"),
+#        axis = 1
+#    )
+#
+#    current = current.rename(columns = {"defect_status" : "current_defect_status"})
+#   
+#    return current
+#

@@ -156,7 +156,8 @@ if bucket_summary.empty:
     st.warning("No bucket data available.")
     st.stop()
 
-bucket_order = ["PC-HC1","HC1-HC3","INITIAL","HC4-HC5","FC1-FC2", "ROAD, BSR, WATER", "FINAL", "REPAIR"]
+bucket_summary["bucket"] = bucket_summary["bucket"].replace("ROAD, BSR, WATER", "QC Process")
+bucket_order = ["PC-HC1","HC1-HC3","INITIAL","HC4-HC5","FC1-FC2", "QC Process", "FINAL", "REPAIR"]
 
 bucket_summary["bucket_order"] = pd.Categorical(
     bucket_summary["bucket"], categories=bucket_order, ordered=True
